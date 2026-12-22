@@ -817,6 +817,8 @@ void RendererViewport::draw_viewports(bool p_swap_buffers) {
 	}
 
 	HashMap<DisplayServerEnums::WindowID, Vector<RenderingServerTypes::BlitToScreen>> blit_to_screen_list;
+	// Keep virtual window attachments for visibility and movie capture, but never present them.
+	const bool blit_to_screen = !DisplayServer::get_singleton()->is_offscreen();
 	//draw viewports
 	RENDER_TIMESTAMP("> Render Viewports");
 
@@ -930,7 +932,7 @@ void RendererViewport::draw_viewports(bool p_swap_buffers) {
 
 				// commit our eyes
 				Vector<RenderingServerTypes::BlitToScreen> blits = xr_interface->post_draw_viewport(vp->render_target, vp->viewport_to_screen_rect);
-				if (vp->viewport_to_screen != DisplayServerEnums::INVALID_WINDOW_ID) {
+				if (blit_to_screen && vp->viewport_to_screen != DisplayServerEnums::INVALID_WINDOW_ID) {
 					if (RSG::rasterizer->is_opengl()) {
 						if (blits.size() > 0) {
 							RSG::rasterizer->blit_render_targets_to_screen(vp->viewport_to_screen, blits.ptr(), blits.size());
@@ -955,7 +957,7 @@ void RendererViewport::draw_viewports(bool p_swap_buffers) {
 			// render standard mono camera
 			_draw_viewport(vp);
 
-			if (vp->viewport_to_screen != DisplayServerEnums::INVALID_WINDOW_ID && (!vp->viewport_render_direct_to_screen || !RSG::rasterizer->is_low_end())) {
+			if (blit_to_screen && vp->viewport_to_screen != DisplayServerEnums::INVALID_WINDOW_ID && (!vp->viewport_render_direct_to_screen || !RSG::rasterizer->is_low_end())) {
 				//copy to screen if set as such
 				RenderingServerTypes::BlitToScreen blit;
 				blit.render_target = vp->render_target;
@@ -1211,7 +1213,7 @@ void RendererViewport::viewport_set_render_direct_to_screen(RID p_viewport, bool
 	Viewport *viewport = viewport_owner.get_or_null(p_viewport);
 	ERR_FAIL_NULL(viewport);
 
-	if (p_enable == viewport->viewport_render_direct_to_screen) {
+	if (p_enable == viewport->viewport_render_direct_to_screen || DisplayServer::get_singleton()->is_offscreen()) {
 		return;
 	}
 

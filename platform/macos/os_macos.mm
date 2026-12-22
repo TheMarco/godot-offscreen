@@ -32,6 +32,7 @@
 
 #import "dir_access_macos.h"
 #import "display_server_macos.h"
+#import "display_server_macos_offscreen.h"
 #import "godot_application.h"
 #import "godot_application_delegate.h"
 
@@ -861,12 +862,51 @@ Error OS_MacOS::create_process(const String &p_path, const List<String> &p_argum
 	}
 }
 
+bool OS_MacOS::is_headless_arg(const char *p_arg, const char *p_next_arg) {
+	static constexpr const char *headless_args[] = {
+		"--headless",
+		"--offscreen",
+		"-h",
+		"--help",
+		"/?",
+		"--version",
+		"--dump-gdextension-interface",
+		"--dump-extension-api",
+		"--dump-gdextension-interface-json",
+		"--dump-extension-api-with-docs",
+		"--validate-extension-api",
+		"--convert-3to4",
+		"--validate-conversion-3to4",
+		"--doctool",
+		"--test",
+	};
+	if (strcmp(p_arg, "--display-driver") == 0 && p_next_arg) {
+		return strcmp(p_next_arg, "headless") == 0 || strcmp(p_next_arg, "offscreen") == 0;
+	}
+	for (const char *arg : headless_args) {
+		if (strcmp(p_arg, arg) == 0) {
+			return true;
+		}
+	}
+	return false;
+}
+
 Error OS_MacOS::create_instance(const List<String> &p_arguments, ProcessID *r_child_id) {
 	// Do not run headless instance as app bundle, since it will never send `applicationDidFinishLaunching` and register as failed start after timeout.
-	for (size_t i = 0; i < std::size(OS_MacOS::headless_args); i++) {
-		if (p_arguments.find(String(OS_MacOS::headless_args[i]))) {
+	for (const List<String>::Element *E = p_arguments.front(); E; E = E->next()) {
+		if (E->get() == "--" || E->get() == "++") {
+			break;
+		}
+		if (is_headless_arg(E->get().utf8().get_data(), E->next() ? E->next()->get().utf8().get_data() : nullptr)) {
 			return OS_Unix::create_process(get_executable_path(), p_arguments, r_child_id, false);
 		}
+	}
+
+	// Keep editor launches and OS.create_instance() inside the same windowless session.
+	if (DisplayServer::get_singleton() && DisplayServer::get_singleton()->is_offscreen()) {
+		List<String> arguments(p_arguments);
+		arguments.push_front("--offscreen");
+		return OS_Unix::create_process(get_executable_path(), arguments, r_child_id, false);
 	}
 
 	// If executable is bundled, always execute editor instances as an app bundle to ensure app window is registered and activated correctly.
@@ -1077,6 +1117,7 @@ OS_MacOS::OS_MacOS(const char *p_execpath, int p_argc, char **p_argv) {
 #endif
 
 	DisplayServerMacOS::register_macos_driver();
+	DisplayServerMacOSOffscreen::register_offscreen_driver();
 }
 
 // MARK: - OS_MacOS_NSApp

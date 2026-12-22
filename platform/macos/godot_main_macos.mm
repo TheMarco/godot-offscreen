@@ -68,16 +68,23 @@ __attribute__((visibility("default"))) int main(int argc, char **argv) {
 	bool is_headless = false;
 
 	for (int i = 0; i < argc; i++) {
+		if (strcmp("--", argv[i]) == 0 || strcmp("++", argv[i]) == 0) {
+			// The remaining arguments belong to the project, not the engine.
+			for (; i < argc; i++) {
+				args.ptr()[argsc++] = argv[i];
+			}
+			break;
+		}
+
 		if (strcmp("-NSDocumentRevisionsDebugMode", argv[i]) == 0) {
 			// remove "-NSDocumentRevisionsDebugMode" and the next argument
 			continue;
 		}
 
 		if (strcmp("--os-debug", argv[i]) == 0) {
-			i++;
 			wait_for_debugger = 5000; // wait 5 seconds by default
-			if (i < argc && strncmp(argv[i], "--", 2) != 0) {
-				wait_for_debugger = atoi(argv[i]);
+			if (i + 1 < argc && strncmp(argv[i + 1], "--", 2) != 0) {
+				wait_for_debugger = atoi(argv[++i]);
 			}
 			continue;
 		}
@@ -85,14 +92,7 @@ __attribute__((visibility("default"))) int main(int argc, char **argv) {
 		if (strcmp("--embedded", argv[i]) == 0) {
 			is_embedded = true;
 		}
-		for (size_t j = 0; j < std::size(OS_MacOS::headless_args); j++) {
-			if (strcmp(OS_MacOS::headless_args[j], argv[i]) == 0) {
-				is_headless = true;
-				break;
-			}
-		}
-
-		if (i < argc - 1 && strcmp("--display-driver", argv[i]) == 0 && strcmp("headless", argv[i + 1]) == 0) {
+		if (OS_MacOS::is_headless_arg(argv[i], argv[i + 1])) {
 			is_headless = true;
 		}
 

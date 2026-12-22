@@ -293,6 +293,7 @@ bool profile_gpu = false;
 // Constants.
 
 static const String NULL_DISPLAY_DRIVER("headless");
+static const String OFFSCREEN_DISPLAY_DRIVER("offscreen");
 static const String EMBEDDED_DISPLAY_DRIVER("embedded");
 static const String NULL_AUDIO_DRIVER("Dummy");
 
@@ -571,6 +572,9 @@ void Main::print_help(const char *p_binary) {
 	print_help_option("--text-driver <driver>", "Text driver (used for font rendering, bidirectional support and shaping).\n");
 	print_help_option("--tablet-driver <driver>", "Pen tablet input driver.\n");
 	print_help_option("--headless", "Enable headless mode (--display-driver headless --audio-driver Dummy). Useful for servers and with --script.\n");
+#ifdef MACOS_ENABLED
+	print_help_option("--offscreen", "Render without opening a window or playing audio (--display-driver offscreen --audio-driver Dummy).\n");
+#endif
 	print_help_option("--log-file <file>", "Write output/error log to the specified path instead of the default location defined by the project.\n");
 	print_help_option("", "<file> path should be absolute or relative to the project directory.\n");
 	print_help_option("--write-movie <file>", "Write a video to the specified path (usually with .avi or .png extension).\n");
@@ -1044,6 +1048,7 @@ Error Main::setup(const char *execpath, int argc, char *argv[], bool p_second_ph
 	List<String> main_args;
 	List<String> user_args;
 	bool adding_user_args = false;
+	bool offscreen_requested = false;
 	List<String> platform_args = OS::get_singleton()->get_cmdline_platform_args();
 
 	// Add command line arguments.
@@ -1249,6 +1254,7 @@ Error Main::setup(const char *execpath, int argc, char *argv[], bool p_second_ph
 
 			if (N) {
 				display_driver = N->get();
+				offscreen_requested |= display_driver == OFFSCREEN_DISPLAY_DRIVER;
 
 				bool found = false;
 				for (int i = 0; i < DisplayServer::get_create_function_count(); i++) {
@@ -1470,6 +1476,15 @@ Error Main::setup(const char *execpath, int argc, char *argv[], bool p_second_ph
 			audio_driver = NULL_AUDIO_DRIVER;
 			display_driver = NULL_DISPLAY_DRIVER;
 
+		} else if (arg == "--offscreen") {
+#ifdef MACOS_ENABLED
+			audio_driver = NULL_AUDIO_DRIVER;
+			display_driver = OFFSCREEN_DISPLAY_DRIVER;
+			offscreen_requested = true;
+#else
+			OS::get_singleton()->print("--offscreen is only supported on macOS, aborting.\n");
+			goto error;
+#endif
 		} else if (arg == "--embedded") { // Enable embedded mode.
 #ifdef MACOS_ENABLED
 			display_driver = EMBEDDED_DISPLAY_DRIVER;
@@ -2052,6 +2067,11 @@ Error Main::setup(const char *execpath, int argc, char *argv[], bool p_second_ph
 		}
 
 		I = N;
+	}
+
+	if (offscreen_requested && display_driver != OFFSCREEN_DISPLAY_DRIVER && display_driver != NULL_DISPLAY_DRIVER) {
+		OS::get_singleton()->print("Cannot override the offscreen display driver, aborting.\n");
+		goto error;
 	}
 
 #ifdef TOOLS_ENABLED
@@ -2991,7 +3011,7 @@ Error Main::setup(const char *execpath, int argc, char *argv[], bool p_second_ph
 			accessibility_driver_name = "accesskit";
 		}
 	}
-	if (display_driver == NULL_DISPLAY_DRIVER || display_driver == EMBEDDED_DISPLAY_DRIVER || accessibility_mode == AccessibilityServerEnums::AccessibilityMode::ACCESSIBILITY_DISABLED) {
+	if (display_driver == NULL_DISPLAY_DRIVER || display_driver == OFFSCREEN_DISPLAY_DRIVER || display_driver == EMBEDDED_DISPLAY_DRIVER || accessibility_mode == AccessibilityServerEnums::AccessibilityMode::ACCESSIBILITY_DISABLED) {
 		accessibility_driver_name = "dummy";
 	}
 
@@ -3421,7 +3441,8 @@ Error Main::setup2(bool p_show_boot_logo) {
 		Error err;
 		String rendering_driver = OS::get_singleton()->get_current_rendering_driver_name();
 		display_server = DisplayServer::create(display_driver_idx, rendering_driver, window_mode, window_vsync_mode, window_flags, window_position, window_size, init_screen, context, init_embed_parent_window_id, err);
-		if (err != OK || display_server == nullptr) {
+		// Offscreen runs must never fall back to a windowed display server.
+		if ((err != OK || display_server == nullptr) && display_driver != OFFSCREEN_DISPLAY_DRIVER) {
 			String last_name = DisplayServer::get_create_function_name(display_driver_idx);
 
 			// We can't use this display server, try other ones as fallback.
@@ -3432,6 +3453,9 @@ Error Main::setup2(bool p_show_boot_logo) {
 					continue; // Don't try the same twice.
 				}
 				String name = DisplayServer::get_create_function_name(i);
+				if (name == OFFSCREEN_DISPLAY_DRIVER) {
+					continue; // Offscreen rendering is opt-in.
+				}
 				WARN_PRINT(vformat("Display driver %s failed, falling back to %s.", last_name, name));
 
 				memdelete(display_server);
@@ -3443,7 +3467,11 @@ Error Main::setup2(bool p_show_boot_logo) {
 		}
 
 		if (err != OK || display_server == nullptr) {
-			ERR_PRINT("Unable to create DisplayServer, all display drivers failed.\nUse \"--headless\" command line argument to run the engine in headless mode if this is desired (e.g. for continuous integration).");
+			if (display_driver == OFFSCREEN_DISPLAY_DRIVER) {
+				ERR_PRINT(vformat("Unable to initialize offscreen rendering with '%s'. No windowed fallback will be attempted.", rendering_driver));
+			} else {
+				ERR_PRINT("Unable to create DisplayServer, all display drivers failed.\nUse \"--headless\" command line argument to run the engine in headless mode if this is desired (e.g. for continuous integration).");
+			}
 
 			finalize_display();
 #ifndef NAVIGATION_2D_DISABLED
@@ -3695,7 +3723,7 @@ Error Main::setup2(bool p_show_boot_logo) {
 		Color clear = GLOBAL_DEF_BASIC("rendering/environment/defaults/default_clear_color", Color(0.3, 0.3, 0.3));
 		RenderingServer::get_singleton()->set_default_clear_color(clear);
 
-		if (p_show_boot_logo) {
+		if (p_show_boot_logo && !display_server->is_offscreen()) {
 			setup_boot_logo();
 		}
 

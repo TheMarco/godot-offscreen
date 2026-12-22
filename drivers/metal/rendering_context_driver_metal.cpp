@@ -80,6 +80,7 @@ Error RenderingContextDriverMetal::initialize() {
 #else
 	metal_device = MTL::CreateSystemDefaultDevice();
 #endif
+	ERR_FAIL_NULL_V_MSG(metal_device, ERR_CANT_CREATE, "No Metal device is available.");
 
 #if TARGET_OS_OSX
 	if (__builtin_available(macOS 13.3, *)) {

@@ -6,6 +6,7 @@
 	<description>
 		[DisplayServer] handles everything related to window management. It is separated from [OS] as a single operating system may support multiple display servers.
 		[b]Headless mode:[/b] Starting the engine with the [code]--headless[/code] [url=$DOCS_URL/tutorials/editor/command_line_tutorial.html]command line argument[/url] disables all rendering and window management functions. Most functions from [DisplayServer] will return dummy values in this case.
+		[b]Offscreen rendering on macOS:[/b] Start the executable with [code]--offscreen[/code] to render into a virtual window without opening a native window or playing audio. This is equivalent to [code]--display-driver offscreen --audio-driver Dummy[/code]. The virtual window uses the project's window size or the size given by [code]--resolution[/code]. You can read the result using [method Viewport.get_texture] after [signal RenderingServer.frame_post_draw], or record frames with [code]--write-movie[/code]. If the rendering driver cannot start, the process exits without opening a window.
 	</description>
 	<tutorials>
 	</tutorials>
@@ -893,7 +894,7 @@
 			<return type="String" />
 			<description>
 				Returns the name of the [DisplayServer] currently in use. Most operating systems only have a single [DisplayServer], but Linux has access to more than one [DisplayServer] (currently X11 and Wayland).
-				The names of built-in display servers are [code]Windows[/code], [code]macOS[/code], [code]X11[/code] (Linux), [code]Wayland[/code] (Linux), [code]Android[/code], [code]iOS[/code], [code]web[/code] (HTML5), and [code]headless[/code] (when started with the [code]--headless[/code] [url=$DOCS_URL/tutorials/editor/command_line_tutorial.html]command line argument[/url]).
+				The names of built-in display servers are [code]Windows[/code], [code]macOS[/code], [code]offscreen[/code] (macOS), [code]X11[/code] (Linux), [code]Wayland[/code] (Linux), [code]Android[/code], [code]iOS[/code], [code]web[/code] (HTML5), and [code]headless[/code] (when started with the [code]--headless[/code] [url=$DOCS_URL/tutorials/editor/command_line_tutorial.html]command line argument[/url]).
 			</description>
 		</method>
 		<method name="get_primary_screen" qualifiers="const">

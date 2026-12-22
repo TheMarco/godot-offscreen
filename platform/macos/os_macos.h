@@ -80,22 +80,7 @@ protected:
 	virtual void delete_main_loop() override;
 
 public:
-	static inline const char *headless_args[] = {
-		"--headless",
-		"-h",
-		"--help",
-		"/?",
-		"--version",
-		"--dump-gdextension-interface",
-		"--dump-extension-api",
-		"--dump-gdextension-interface-json",
-		"--dump-extension-api-with-docs",
-		"--validate-extension-api",
-		"--convert-3to4",
-		"--validate-conversion-3to4",
-		"--doctool",
-		"--test",
-	};
+	static bool is_headless_arg(const char *p_arg, const char *p_next_arg);
 
 	virtual void add_frame_delay(bool p_can_draw, bool p_wake_for_events) override;
 

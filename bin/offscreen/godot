@@ -1,0 +1,4 @@
+#!/bin/sh
+# Local agent launcher. Keep the headless guard if the binary is replaced by stock Godot.
+set -eu
+exec "$(dirname "$0")/../godot.macos.editor.arm64" --headless --offscreen "$@"
