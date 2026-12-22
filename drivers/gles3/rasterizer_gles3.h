@@ -57,6 +57,8 @@ private:
 
 	double time_total = 0.0;
 
+	GLuint offscreen_color_buffer = 0;
+
 #ifdef WINDOWS_ENABLED
 	static bool screen_flipped_y;
 	static int screen_y_offset;

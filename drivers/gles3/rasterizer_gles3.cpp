@@ -198,6 +198,29 @@ void RasterizerGLES3::initialize() {
 	if (Engine::get_singleton()->get_gpu_index() >= 0) {
 		WARN_PRINT("The Compatibility renderer does not support overriding the GPU with the --gpu-index command line argument. Falling back to the default GPU for OpenGL applications.");
 	}
+
+	if (DisplayServer::get_singleton()->is_offscreen()) {
+		// A context without a drawable has no default framebuffer. Transform feedback
+		// (skinning, blend shapes and particles) needs a complete one even with
+		// GL_RASTERIZER_DISCARD enabled. Actual frames use the viewport's own targets.
+		glGenRenderbuffers(1, &offscreen_color_buffer);
+		glBindRenderbuffer(GL_RENDERBUFFER, offscreen_color_buffer);
+		glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8, 1, 1);
+		glBindRenderbuffer(GL_RENDERBUFFER, 0);
+
+		GLuint fbo = 0;
+		glGenFramebuffers(1, &fbo);
+		glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+		glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, offscreen_color_buffer);
+		if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+			glDeleteFramebuffers(1, &fbo);
+			glDeleteRenderbuffers(1, &offscreen_color_buffer);
+			offscreen_color_buffer = 0;
+			ERR_FAIL_MSG("Failed to create the offscreen OpenGL framebuffer.");
+		}
+		utilities->render_buffer_allocated_data(offscreen_color_buffer, 4, "Offscreen color buffer");
+		GLES3::TextureStorage::system_fbo = fbo;
+	}
 }
 
 void RasterizerGLES3::finalize() {
@@ -217,6 +240,12 @@ void RasterizerGLES3::finalize() {
 	memdelete(mesh_storage);
 	memdelete(material_storage);
 	memdelete(texture_storage);
+	if (offscreen_color_buffer) {
+		glDeleteFramebuffers(1, &GLES3::TextureStorage::system_fbo);
+		GLES3::TextureStorage::system_fbo = 0;
+		utilities->render_buffer_free_data(offscreen_color_buffer);
+		offscreen_color_buffer = 0;
+	}
 	memdelete(utilities);
 	memdelete(config);
 }
